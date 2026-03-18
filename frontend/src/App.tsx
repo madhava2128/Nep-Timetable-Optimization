@@ -29,21 +29,21 @@ export default function App() {
 
   // Dynamic Data States
   const [courses, setCourses] = useState([
-    { id: "CS101", title: "Data Structures", credits: 6, eligible_faculty: ["Dr. Alan", "Dr. Linus"], enrolled_students: 80, type: "Theory" },
-    { id: "CS201", title: "Operating Systems", credits: 6, eligible_faculty: ["Dr. Alan"], enrolled_students: 70, type: "Theory" },
-    { id: "CS301", title: "Databases", credits: 6, eligible_faculty: ["Dr. Codd"], enrolled_students: 80, type: "Theory" },
-    { id: "CS302", title: "DB Lab", credits: 3, eligible_faculty: ["Dr. Codd"], enrolled_students: 40, type: "Lab" },
-    { id: "AI101", title: "Machine Learning", credits: 6, eligible_faculty: ["Dr. Ng"], enrolled_students: 60, type: "Theory" },
-    { id: "AI404", title: "Deep Learning Lab", credits: 3, eligible_faculty: ["Dr. Hinton"], enrolled_students: 25, type: "Lab" },
-    { id: "MTH201", title: "Linear Algebra", credits: 6, eligible_faculty: ["Dr. Riemann"], enrolled_students: 40, type: "Theory" },
-    { id: "PH101", title: "Physics I", credits: 6, eligible_faculty: ["Dr. Feynman"], enrolled_students: 100, type: "Theory" },
-    { id: "PH102", title: "Physics Lab", credits: 3, eligible_faculty: ["Dr. Feynman"], enrolled_students: 50, type: "Lab" },
-    { id: "HU101", title: "Technical Comm", credits: 6, eligible_faculty: ["Prof. Write"], enrolled_students: 120, type: "Theory" },
+    { id: "CS101", title: "Data Structures", credits: 6, eligible_faculty: ["Dr. Swamy", "Dr. Rakesh"], enrolled_students: 80, type: "Theory" },
+    { id: "CS201", title: "Operating Systems", credits: 6, eligible_faculty: ["Dr. Raju"], enrolled_students: 70, type: "Theory" },
+    { id: "CS301", title: "Databases", credits: 6, eligible_faculty: ["Dr. Shruthi"], enrolled_students: 80, type: "Theory" },
+    { id: "CS302", title: "DB Lab", credits: 3, eligible_faculty: ["Dr. Shruthi"], enrolled_students: 40, type: "Lab" },
+    { id: "AI101", title: "Machine Learning", credits: 6, eligible_faculty: ["Dr. Madhava"], enrolled_students: 60, type: "Theory" },
+    { id: "AI404", title: "Deep Learning Lab", credits: 3, eligible_faculty: ["Dr. Bindhu"], enrolled_students: 25, type: "Lab" },
+    { id: "MTH201", title: "Linear Algebra", credits: 6, eligible_faculty: ["Dr. Jayanth"], enrolled_students: 40, type: "Theory" },
+    { id: "PH101", title: "Physics I", credits: 6, eligible_faculty: ["Dr. Liam"], enrolled_students: 100, type: "Theory" },
+    { id: "PH102", title: "Physics Lab", credits: 3, eligible_faculty: ["Dr. Liam"], enrolled_students: 50, type: "Lab" },
+    { id: "HU101", title: "Technical Comm", credits: 6, eligible_faculty: ["Prof. Sathwik"], enrolled_students: 120, type: "Theory" },
   ]);
   const [faculties, setFaculties] = useState([
-    { id: "Dr. Alan" }, { id: "Dr. Linus" }, { id: "Dr. Riemann" },
-    { id: "Dr. Hinton" }, { id: "Dr. Ng" }, { id: "Prof. Write" },
-    { id: "Dr. Codd" }, { id: "Dr. Feynman" }
+    { id: "Dr. Raju" }, { id: "Dr. Rakesh" }, { id: "Dr. Jayanth" },
+    { id: "Dr. Bindhu" }, { id: "Dr. Madhava" }, { id: "Prof. Sathwik" },
+    { id: "Dr. Shruthi" }, { id: "Dr. Liam" }
   ]);
   const [rooms, setRooms] = useState([
     { id: "Turing Hall A", capacity: 150, type: "Classroom" },
@@ -644,8 +644,8 @@ export default function App() {
 
                                     return (
                                       <div key={day} className={`min-h-[90px] rounded-xl p-3 relative overflow-hidden border shadow-lg transition-all hover:scale-[1.02] ${isLab
-                                          ? 'bg-gradient-to-br from-emerald-900/40 to-teal-900/30 border-emerald-500/30 shadow-emerald-900/20'
-                                          : 'bg-gradient-to-br from-indigo-900/40 to-blue-900/30 border-indigo-500/30 shadow-indigo-900/20'
+                                        ? 'bg-gradient-to-br from-emerald-900/40 to-teal-900/30 border-emerald-500/30 shadow-emerald-900/20'
+                                        : 'bg-gradient-to-br from-indigo-900/40 to-blue-900/30 border-indigo-500/30 shadow-indigo-900/20'
                                         }`}>
                                         {/* Inner glow */}
                                         <div className={`absolute top-0 right-0 w-12 h-12 blur-2xl rounded-full ${isLab ? 'bg-emerald-500/20' : 'bg-indigo-500/20'}`}></div>

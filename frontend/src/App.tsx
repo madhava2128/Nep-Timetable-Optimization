@@ -1,7 +1,9 @@
 import { useState, useMemo } from 'react';
-import { Calendar, Database, FlaskConical, ShieldCheck, GraduationCap, Users, LayoutDashboard, DatabaseZap, Plus, Trash2, ChevronRight, Activity, Zap, Sparkles, MapPin, FileDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Calendar, Database, ShieldCheck, GraduationCap, Users, LayoutDashboard, DatabaseZap, Plus, Trash2, ChevronRight, Activity, Zap, Sparkles, MapPin, FileDown, PanelLeftClose, PanelLeftOpen, LogOut } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import LoginPage, { type CurrentUser } from './LoginPage';
+import FacultyDashboard from './FacultyDashboard';
 
 // --- Helper Functions for Calendar Visualization ---
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -25,37 +27,169 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [simulatedLeave, setSimulatedLeave] = useState<string | null>(null);
+  // Auth
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const handleLogin  = (user: CurrentUser) => setCurrentUser(user);
+  const handleLogout = () => { setCurrentUser(null); setTimetable(null); };
 
-  // Dynamic Data States
-  const [courses, setCourses] = useState([
-    { id: "CS101", title: "Data Structures", credits: 6, eligible_faculty: ["Dr. Swamy", "Dr. Rakesh"], enrolled_students: 80, type: "Theory" },
-    { id: "CS201", title: "Operating Systems", credits: 6, eligible_faculty: ["Dr. Raju"], enrolled_students: 70, type: "Theory" },
-    { id: "CS301", title: "Databases", credits: 6, eligible_faculty: ["Dr. Shruthi"], enrolled_students: 80, type: "Theory" },
-    { id: "CS302", title: "DB Lab", credits: 3, eligible_faculty: ["Dr. Shruthi"], enrolled_students: 40, type: "Lab" },
-    { id: "AI101", title: "Machine Learning", credits: 6, eligible_faculty: ["Dr. Madhava"], enrolled_students: 60, type: "Theory" },
-    { id: "AI404", title: "Deep Learning Lab", credits: 3, eligible_faculty: ["Dr. Bindhu"], enrolled_students: 25, type: "Lab" },
-    { id: "MTH201", title: "Linear Algebra", credits: 6, eligible_faculty: ["Dr. Jayanth"], enrolled_students: 40, type: "Theory" },
-    { id: "PH101", title: "Physics I", credits: 6, eligible_faculty: ["Dr. Liam"], enrolled_students: 100, type: "Theory" },
-    { id: "PH102", title: "Physics Lab", credits: 3, eligible_faculty: ["Dr. Liam"], enrolled_students: 50, type: "Lab" },
-    { id: "HU101", title: "Technical Comm", credits: 6, eligible_faculty: ["Prof. Sathwik"], enrolled_students: 120, type: "Theory" },
-  ]);
-  const [faculties, setFaculties] = useState([
-    { id: "Dr. Raju" }, { id: "Dr. Rakesh" }, { id: "Dr. Jayanth" },
-    { id: "Dr. Bindhu" }, { id: "Dr. Madhava" }, { id: "Prof. Sathwik" },
-    { id: "Dr. Shruthi" }, { id: "Dr. Liam" }
-  ]);
-  const [rooms, setRooms] = useState([
-    { id: "Turing Hall A", capacity: 150, type: "Classroom" },
-    { id: "Lecture Hall B", capacity: 100, type: "Classroom" },
-    { id: "Seminar Room 1", capacity: 80, type: "Classroom" },
-    { id: "ML Workstation", capacity: 50, type: "LabRoom" },
-    { id: "Physics Lab", capacity: 60, type: "LabRoom" },
-  ]);
+  // Edit State
+  const [editingEntry, setEditingEntry] = useState<any>(null);
+  const [editForm, setEditForm] = useState({ course_id: '', faculty_id: '', room_id: '' });
 
-  const [newCourse, setNewCourse] = useState({ id: '', title: '', credits: 1, enrolled_students: 0, eligible_faculty: '', type: 'Theory' });
-  const [newFaculty, setNewFaculty] = useState('');
-  const [newRoom, setNewRoom] = useState({ id: '', capacity: 0, type: 'Classroom' });
+  // Program Selection
+  const PROGRAMS = [
+    { id: 'btech', label: 'B.Tech', color: 'from-blue-600 to-indigo-600', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/30' },
+    { id: 'mtech', label: 'M.Tech', color: 'from-purple-600 to-violet-600', badge: 'bg-purple-500/20 text-purple-300 border-purple-500/30' },
+    { id: 'mba',   label: 'MBA',    color: 'from-emerald-600 to-teal-600', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },
+  ];
+  const BRANCHES: Record<string, { id: string; label: string; icon: string }[]> = {
+    btech: [
+      { id: 'cse',  label: 'Computer Science & Eng.',  icon: '💻' },
+      { id: 'ece',  label: 'Electronics & Comm. Eng.', icon: '📡' },
+      { id: 'mech', label: 'Mechanical Engineering',   icon: '⚙️'  },
+      { id: 'civil',label: 'Civil Engineering',        icon: '🏗️' },
+    ],
+    mtech: [
+      { id: 'cs',   label: 'Computer Science',         icon: '🖥️' },
+      { id: 'ai',   label: 'Artificial Intelligence',  icon: '🤖' },
+      { id: 'vlsi', label: 'VLSI Design',              icon: '🔌' },
+    ],
+    mba: [
+      { id: 'fin',  label: 'Finance',                  icon: '💰' },
+      { id: 'hr',   label: 'Human Resources',          icon: '👥' },
+      { id: 'mkt',  label: 'Marketing',                icon: '📈' },
+    ],
+  };
+
+  const [selectedProgram, setSelectedProgram] = useState<string>('btech');
+  const [selectedBranch, setSelectedBranch]   = useState<string>('cse');
+
+  type Course     = { id: string; title: string; credits: number; eligible_faculty: string[]; enrolled_students: number; type: string };
+  type Faculty    = { id: string };
+  type Room       = { id: string; capacity: number; type: string };
+  type BranchData = { courses: Course[]; faculties: Faculty[]; rooms: Room[] };
+
+  const [programData, setProgramData] = useState<Record<string, Record<string, BranchData>>>({
+    btech: {
+      cse: {
+        courses: [
+          { id: "CS101", title: "Data Structures",   credits: 6, eligible_faculty: ["Dr. Rakesh"],   enrolled_students: 80,  type: "Theory" },
+          { id: "CS201", title: "Operating Systems", credits: 6, eligible_faculty: ["Dr. Raju"],     enrolled_students: 70,  type: "Theory" },
+          { id: "CS301", title: "Databases",         credits: 6, eligible_faculty: ["Dr. Shruthi"],  enrolled_students: 80,  type: "Theory" },
+          { id: "CS302", title: "DB Lab",            credits: 3, eligible_faculty: ["Dr. Shruthi"],  enrolled_students: 40,  type: "Lab"    },
+          { id: "AI101", title: "Machine Learning",  credits: 6, eligible_faculty: ["Dr. Madhava"],  enrolled_students: 60,  type: "Theory" },
+          { id: "AI404", title: "Deep Learning Lab", credits: 3, eligible_faculty: ["Dr. Bindhu"],   enrolled_students: 25,  type: "Lab"    },
+          { id: "HU101", title: "Technical Comm",    credits: 6, eligible_faculty: ["Prof. Sathwik"],enrolled_students: 120, type: "Theory" },
+        ],
+        faculties: [{ id: "Dr. Raju" }, { id: "Dr. Rakesh" }, { id: "Dr. Bindhu" }, { id: "Dr. Madhava" }, { id: "Prof. Sathwik" }, { id: "Dr. Shruthi" }],
+        rooms: [
+          { id: "CS Hall A",  capacity: 100, type: "Classroom" },
+          { id: "CS Seminar", capacity: 60,  type: "Classroom" },
+          { id: "ML Lab",     capacity: 40,  type: "LabRoom"   },
+          { id: "DB Lab",     capacity: 40,  type: "LabRoom"   },
+        ],
+      },
+      ece: {
+        courses: [
+          { id: "EC101", title: "Circuit Theory",          credits: 6, eligible_faculty: ["Dr. Anand"],  enrolled_students: 70, type: "Theory" },
+          { id: "EC201", title: "Signals & Systems",       credits: 6, eligible_faculty: ["Dr. Kumar"],  enrolled_students: 65, type: "Theory" },
+          { id: "EC301", title: "Digital Electronics",     credits: 6, eligible_faculty: ["Dr. Anand"],  enrolled_students: 70, type: "Theory" },
+          { id: "EC302", title: "Digital Electronics Lab", credits: 3, eligible_faculty: ["Dr. Kumar"],  enrolled_students: 35, type: "Lab"    },
+        ],
+        faculties: [{ id: "Dr. Anand" }, { id: "Dr. Kumar" }],
+        rooms: [{ id: "ECE Hall", capacity: 80, type: "Classroom" }, { id: "Electronics Lab", capacity: 40, type: "LabRoom" }],
+      },
+      mech: {
+        courses: [
+          { id: "ME101", title: "Engineering Mechanics", credits: 6, eligible_faculty: ["Dr. Venu"],   enrolled_students: 75, type: "Theory" },
+          { id: "ME201", title: "Thermodynamics",        credits: 6, eligible_faculty: ["Dr. Prasad"], enrolled_students: 70, type: "Theory" },
+          { id: "ME202", title: "Thermodynamics Lab",    credits: 3, eligible_faculty: ["Dr. Prasad"], enrolled_students: 35, type: "Lab"    },
+        ],
+        faculties: [{ id: "Dr. Venu" }, { id: "Dr. Prasad" }],
+        rooms: [{ id: "Mech Hall", capacity: 80, type: "Classroom" }, { id: "Thermo Lab", capacity: 40, type: "LabRoom" }],
+      },
+      civil: {
+        courses: [
+          { id: "CV101", title: "Structural Analysis",  credits: 6, eligible_faculty: ["Dr. Reddy"], enrolled_students: 60, type: "Theory" },
+          { id: "CV201", title: "Fluid Mechanics",      credits: 6, eligible_faculty: ["Dr. Rao"],   enrolled_students: 55, type: "Theory" },
+          { id: "CV202", title: "Fluid Mechanics Lab",  credits: 3, eligible_faculty: ["Dr. Rao"],   enrolled_students: 30, type: "Lab"    },
+        ],
+        faculties: [{ id: "Dr. Reddy" }, { id: "Dr. Rao" }],
+        rooms: [{ id: "Civil Hall", capacity: 70, type: "Classroom" }, { id: "Fluid Lab", capacity: 30, type: "LabRoom" }],
+      },
+    },
+    mtech: {
+      cs: {
+        courses: [
+          { id: "MT101", title: "Advanced Algorithms", credits: 6, eligible_faculty: ["Dr. Rao"],  enrolled_students: 30, type: "Theory" },
+          { id: "MT102", title: "Deep Learning",       credits: 6, eligible_faculty: ["Dr. Nair"], enrolled_students: 30, type: "Theory" },
+          { id: "MT104", title: "HPC Lab",             credits: 3, eligible_faculty: ["Dr. Rao"],  enrolled_students: 20, type: "Lab"    },
+        ],
+        faculties: [{ id: "Dr. Rao" }, { id: "Dr. Nair" }],
+        rooms: [{ id: "PG Seminar Hall", capacity: 50, type: "Classroom" }, { id: "Research Lab A", capacity: 30, type: "LabRoom" }],
+      },
+      ai: {
+        courses: [
+          { id: "AI501", title: "Reinforcement Learning", credits: 6, eligible_faculty: ["Dr. Bindhu"], enrolled_students: 25, type: "Theory" },
+          { id: "AI502", title: "NLP",                   credits: 6, eligible_faculty: ["Dr. Nair"],   enrolled_students: 25, type: "Theory" },
+          { id: "AI503", title: "AI Research Lab",       credits: 3, eligible_faculty: ["Dr. Bindhu"], enrolled_students: 20, type: "Lab"    },
+        ],
+        faculties: [{ id: "Dr. Bindhu" }, { id: "Dr. Nair" }],
+        rooms: [{ id: "AI Lab", capacity: 30, type: "LabRoom" }, { id: "PG Class A", capacity: 40, type: "Classroom" }],
+      },
+      vlsi: {
+        courses: [
+          { id: "VL501", title: "CMOS Design",  credits: 6, eligible_faculty: ["Dr. Pillai"], enrolled_students: 20, type: "Theory" },
+          { id: "VL502", title: "VLSI CAD Lab", credits: 3, eligible_faculty: ["Dr. Pillai"], enrolled_students: 20, type: "Lab"    },
+        ],
+        faculties: [{ id: "Dr. Pillai" }],
+        rooms: [{ id: "VLSI Lab", capacity: 25, type: "LabRoom" }, { id: "PG Class B", capacity: 35, type: "Classroom" }],
+      },
+    },
+    mba: {
+      fin: {
+        courses: [
+          { id: "MB101", title: "Managerial Economics",  credits: 6, eligible_faculty: ["Prof. Asha"],  enrolled_students: 60, type: "Theory" },
+          { id: "MB103", title: "Financial Accounting",  credits: 6, eligible_faculty: ["Prof. Meera"], enrolled_students: 55, type: "Theory" },
+          { id: "MB104", title: "Business Analytics Lab",credits: 3, eligible_faculty: ["Prof. Asha"],  enrolled_students: 40, type: "Lab"    },
+        ],
+        faculties: [{ id: "Prof. Asha" }, { id: "Prof. Meera" }],
+        rooms: [{ id: "MBA Finance Hall", capacity: 80, type: "Classroom" }, { id: "Analytics Lab", capacity: 40, type: "LabRoom" }],
+      },
+      hr: {
+        courses: [
+          { id: "MB201", title: "Organisational Behaviour",credits: 6, eligible_faculty: ["Prof. Kiran"], enrolled_students: 60, type: "Theory" },
+          { id: "MB202", title: "HR Analytics",            credits: 6, eligible_faculty: ["Prof. Kiran"], enrolled_students: 50, type: "Theory" },
+        ],
+        faculties: [{ id: "Prof. Kiran" }],
+        rooms: [{ id: "MBA HR Class", capacity: 70, type: "Classroom" }],
+      },
+      mkt: {
+        courses: [
+          { id: "MB301", title: "Consumer Behaviour",    credits: 6, eligible_faculty: ["Prof. Asha"], enrolled_students: 55, type: "Theory" },
+          { id: "MB302", title: "Digital Marketing Lab", credits: 3, eligible_faculty: ["Prof. Asha"], enrolled_students: 35, type: "Lab"    },
+        ],
+        faculties: [{ id: "Prof. Asha" }],
+        rooms: [{ id: "MBA Mkt. Class", capacity: 65, type: "Classroom" }, { id: "Mkt. Lab", capacity: 35, type: "LabRoom" }],
+      },
+    },
+  });
+
+  // Accessor helpers — keyed by program + branch
+  const courses   = programData[selectedProgram]?.[selectedBranch]?.courses   ?? [];
+  const faculties = programData[selectedProgram]?.[selectedBranch]?.faculties ?? [];
+  const rooms     = programData[selectedProgram]?.[selectedBranch]?.rooms     ?? [];
+
+  const updateBranch = (key: keyof BranchData, value: any) =>
+    setProgramData(prev => ({
+      ...prev,
+      [selectedProgram]: { ...prev[selectedProgram], [selectedBranch]: { ...prev[selectedProgram][selectedBranch], [key]: value } },
+    }));
+
+  const setCourses   = (v: Course[]  | ((p: Course[])  => Course[]))  => updateBranch('courses',   typeof v === 'function' ? v(courses)   : v);
+  const setFaculties = (v: Faculty[] | ((p: Faculty[]) => Faculty[])) => updateBranch('faculties', typeof v === 'function' ? v(faculties) : v);
+  const setRooms     = (v: Room[]    | ((p: Room[])    => Room[]))    => updateBranch('rooms',     typeof v === 'function' ? v(rooms)     : v);
+
 
   // Dynamically generate time slot inputs based on constants
   const generateAvailableTimeSlots = () => {
@@ -77,7 +211,7 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           courses: courses,
-          faculties: faculties.map(f => ({ ...f, excluded: simulatedLeave === f.id })),
+          faculties: faculties,
           rooms: rooms,
           time_slots: generateAvailableTimeSlots(),
         }),
@@ -85,11 +219,33 @@ export default function App() {
       if (!response.ok) throw new Error("Failed to generate timetable");
       const data = await response.json();
       setTimetable(data);
+      // Persist for faculty view
+      if (data?.timetable) {
+        localStorage.setItem('nep_timetable', JSON.stringify(data.timetable));
+        localStorage.setItem('nep_program', selectedProgram);
+        localStorage.setItem('nep_branch', selectedBranch);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
+  };
+  const [newCourse,  setNewCourse]  = useState({ id: '', title: '', credits: 1, enrolled_students: 0, eligible_faculty: '', type: 'Theory' });
+  const [newFaculty, setNewFaculty] = useState('');
+  const [newRoom,    setNewRoom]    = useState({ id: '', capacity: 0, type: 'Classroom' });
+
+  // Reset timetable when program changes
+  const handleSelectProgram = (pid: string) => {
+    setSelectedProgram(pid);
+    setSelectedBranch(BRANCHES[pid][0].id);
+    setTimetable(null);
+    setError(null);
+  };
+  const handleSelectBranch = (bid: string) => {
+    setSelectedBranch(bid);
+    setTimetable(null);
+    setError(null);
   };
 
   const handleDownloadPDF = () => {
@@ -243,6 +399,46 @@ export default function App() {
     setNewRoom({ id: '', capacity: 0, type: 'Classroom' });
   };
 
+  const handleSaveEdit = () => {
+    if (!timetable || !editingEntry) return;
+
+    const selectedCourse = courses.find(c => c.id === editForm.course_id);
+
+    const newTimetableArr = timetable.timetable.map((t: any) => {
+      if (t === editingEntry) {
+        return {
+          ...t,
+          course_id: editForm.course_id,
+          course_name: selectedCourse?.title || t.course_name,
+          faculty_id: editForm.faculty_id,
+          room_id: editForm.room_id
+        };
+      }
+      return t;
+    });
+
+    setTimetable({
+      ...timetable,
+      timetable: newTimetableArr
+    });
+    setEditingEntry(null);
+  };
+
+  // Compute all valid faculties across all programs and branches
+  const allFaculties = useMemo(() => {
+    const names = new Set<string>();
+    Object.values(programData).forEach(branches => {
+      Object.values(branches).forEach(data => {
+        data.faculties.forEach(f => names.add(f.id));
+      });
+    });
+    return Array.from(names);
+  }, [programData]);
+
+  // Route to login / faculty view before rendering admin UI
+  if (!currentUser) return <LoginPage onLogin={handleLogin} validFaculties={allFaculties} />;
+  if (currentUser.role === 'faculty') return <FacultyDashboard currentUser={currentUser} onLogout={handleLogout} />;
+
   return (
     <div className="min-h-screen bg-[#0B0F19] text-slate-300 font-sans selection:bg-indigo-500/30">
 
@@ -290,7 +486,7 @@ export default function App() {
               <span
                 className="font-medium whitespace-nowrap overflow-hidden transition-all duration-300"
                 style={{ opacity: sidebarCollapsed ? 0 : 1, maxWidth: sidebarCollapsed ? 0 : 160 }}
-              >Optimization Engine</span>
+              >Generate TimeTable</span>
             </button>
             <button
               onClick={() => setActiveTab('data')}
@@ -301,17 +497,29 @@ export default function App() {
               <span
                 className="font-medium whitespace-nowrap overflow-hidden transition-all duration-300"
                 style={{ opacity: sidebarCollapsed ? 0 : 1, maxWidth: sidebarCollapsed ? 0 : 160 }}
-              >Entity Management</span>
+              >Data Management</span>
             </button>
           </nav>
 
           {!sidebarCollapsed && (
-            <div className="p-3 border-t border-white/5">
+            <div className="p-3 border-t border-white/5 space-y-2">
               <div className="bg-indigo-900/20 rounded-xl p-3 border border-indigo-500/20 relative overflow-hidden">
                 <div className="absolute top-0 right-0 p-2 opacity-20"><Zap className="w-8 h-8" /></div>
                 <h4 className="text-indigo-300 font-semibold text-xs mb-1 flex items-center gap-1"><Sparkles className="w-3 h-3" />OR-Tools Active</h4>
                 <p className="text-[10px] text-indigo-200/60 leading-relaxed">Constraint Satisfaction solver ready.</p>
               </div>
+              {/* User + Logout */}
+              {currentUser && (
+                <div className="flex items-center justify-between gap-2 bg-white/[0.03] border border-white/5 rounded-xl px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white truncate">{currentUser.name}</p>
+                    <p className="text-[10px] text-slate-500 capitalize">{currentUser.role}</p>
+                  </div>
+                  <button onClick={handleLogout} title="Logout" className="text-slate-500 hover:text-red-400 transition-colors shrink-0">
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </aside>
@@ -319,13 +527,87 @@ export default function App() {
         {/* Main Content Area */}
         <main className="flex-1 overflow-y-auto overflow-x-hidden p-6 lg:p-10 scroll-smooth">
 
-          <header className="mb-10 animate-in fade-in slide-in-from-top-4 duration-700">
+          <header className="mb-8 animate-in fade-in slide-in-from-top-4 duration-700">
+            {/* Program Selector */}
+            <div className="mb-6">
+              <p className="text-xs text-slate-500 uppercase tracking-widest font-bold mb-3 flex items-center gap-2">
+                <GraduationCap className="w-3.5 h-3.5" /> Select Academic Program
+              </p>
+              <div className="grid grid-cols-3 gap-4">
+                {PROGRAMS.map(p => {
+                  const isActive = selectedProgram === p.id;
+                  const descriptions: Record<string, string> = {
+                    btech: 'Undergraduate Engineering',
+                    mtech: 'Postgraduate Technology',
+                    mba:   'Postgraduate Management',
+                  };
+                  return (
+                    <button
+                      key={p.id}
+                      onClick={() => handleSelectProgram(p.id)}
+                      className={`relative group overflow-hidden rounded-2xl p-px transition-all duration-300 ${isActive ? 'shadow-2xl shadow-indigo-500/20 scale-[1.02]' : 'hover:scale-[1.01]'}`}
+                    >
+                      {/* animated border gradient */}
+                      <div className={`absolute inset-0 bg-gradient-to-br ${p.color} transition-opacity duration-300 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-40'}`} />
+                      <div className={`relative rounded-2xl px-5 py-4 text-left transition-all duration-300 ${isActive ? 'bg-[#0e1420]' : 'bg-[#111827] group-hover:bg-[#0e1420]'}`}>
+                        {/* Top row */}
+                        <div className="flex items-center justify-between mb-2">
+                          <span className={`text-xl font-black tracking-tight ${isActive ? 'text-white' : 'text-slate-300'}`}>{p.label}</span>
+                          {isActive
+                            ? <span className={`text-[9px] font-black px-2 py-0.5 rounded-full border ${p.badge}`}>ACTIVE</span>
+                            : <span className="text-[9px] text-slate-600 font-semibold uppercase tracking-widest">Select</span>
+                          }
+                        </div>
+                        <p className={`text-xs font-medium ${isActive ? 'text-slate-400' : 'text-slate-600'}`}>{descriptions[p.id]}</p>
+                        {/* Bottom indicator bar */}
+                        <div className={`mt-3 h-0.5 rounded-full bg-gradient-to-r ${p.color} transition-opacity duration-300 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-30'}`} />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Branch Selector */}
+            <div className="mb-6">
+              <p className="text-xs text-slate-500 uppercase tracking-widest font-bold mb-3 flex items-center gap-2">
+                <ChevronRight className="w-3.5 h-3.5" /> Select Branch
+              </p>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {BRANCHES[selectedProgram]?.map(b => {
+                  const isActive = selectedBranch === b.id;
+                  const prog = PROGRAMS.find(p => p.id === selectedProgram)!;
+                  return (
+                    <button
+                      key={b.id}
+                      onClick={() => handleSelectBranch(b.id)}
+                      className={`relative group overflow-hidden rounded-2xl p-px transition-all duration-300 ${isActive ? 'shadow-xl shadow-indigo-500/20 scale-[1.03]' : 'hover:scale-[1.01]'}`}
+                    >
+                      <div className={`absolute inset-0 bg-gradient-to-br ${prog.color} transition-opacity duration-300 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-40'}`} />
+                      <div className={`relative rounded-2xl px-4 py-4 text-left transition-all duration-300 ${isActive ? 'bg-[#0e1420]' : 'bg-[#111827] group-hover:bg-[#0e1420]'}`}>
+                        <div className="text-2xl mb-2">{b.icon}</div>
+                        <p className={`text-sm font-bold leading-snug ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-200'}`}>{b.label}</p>
+                        <div className={`mt-2 h-0.5 rounded-full bg-gradient-to-r ${prog.color} transition-opacity duration-300 ${isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-40'}`} />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <h1 className="text-3xl lg:text-4xl font-extrabold text-white tracking-tight mb-2">
-              {activeTab === 'optimization' ? 'Timetable Optimization' : 'Entity Management Pipeline'}
+              {(() => {
+                const branch = BRANCHES[selectedProgram]?.find(b => b.id === selectedBranch);
+                const prog   = PROGRAMS.find(p => p.id === selectedProgram);
+                return activeTab === 'optimization'
+                  ? <>{prog?.label} — {branch?.label} <span className="text-indigo-400">Timetable</span></>
+                  : <>{prog?.label} — {branch?.label} <span className="text-indigo-400">Data</span></>;
+              })()}
             </h1>
             <p className="text-slate-400 text-sm lg:text-base flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-emerald-400" /> System operating under NEP 2020 Multi-disciplinary guidelines.
             </p>
+
           </header>
 
           {/* --- DATA MANAGEMENT TAB --- */}
@@ -455,49 +737,27 @@ export default function App() {
 
           {/* --- OPTIMIZATION ENGINE TAB --- */}
           {activeTab === 'optimization' && (
-            <div className="flex flex-col xl:flex-row gap-6 lg:gap-8 animate-in fade-in zoom-in-95 duration-500">
+            <div className="flex flex-col gap-6 lg:gap-8 animate-in fade-in zoom-in-95 duration-500">
 
-              {/* Settings Sidebar */}
-              <div className="w-full xl:w-[320px] shrink-0 space-y-6">
+              {/* Top Controls Area */}
+              <div className="w-full flex shrink-0">
 
                 <button
                   onClick={generateTimetable}
                   disabled={loading}
-                  className="relative group w-full overflow-hidden rounded-2xl p-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="relative group w-full md:w-[320px] h-full min-h-[120px] overflow-hidden rounded-2xl p-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <div className="absolute inset-0 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 opacity-70 group-hover:opacity-100 transition-opacity animate-gradient-xy"></div>
-                  <div className="relative w-full bg-[#0B0F19] rounded-2xl px-6 py-4 flex items-center justify-center gap-3 transition-all group-hover:bg-opacity-80">
-                    {loading ? <Activity className="w-5 h-5 text-indigo-300 animate-pulse" /> : <Sparkles className="w-5 h-5 text-indigo-300" />}
-                    <span className="font-bold text-white tracking-wide">{loading ? 'Synthesizing...' : 'Initialize Matrix'}</span>
+                  <div className="relative w-full h-full bg-[#0B0F19] rounded-2xl px-6 py-4 flex flex-col items-center justify-center gap-3 transition-all group-hover:bg-opacity-80">
+                    {loading ? <Activity className="w-6 h-6 text-indigo-300 animate-pulse" /> : <Sparkles className="w-6 h-6 text-indigo-300" />}
+                    <span className="font-bold text-white tracking-wide text-center">{loading ? 'Synthesizing...' : 'GENERATE TIME-TABLE'}</span>
                     {!loading && <ChevronRight className="w-4 h-4 text-white/50 group-hover:translate-x-1 transition-transform" />}
                   </div>
                 </button>
-
-                {/* Simulation Overrides Sidebar */}
-                <div className="bg-amber-900/10 backdrop-blur-md rounded-2xl p-6 border border-amber-500/20 shadow-xl relative overflow-hidden">
-                  <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/5 blur-[50px] rounded-full"></div>
-                  <h2 className="text-xs font-bold text-amber-500 uppercase tracking-widest mb-4 flex items-center gap-2 relative z-10">
-                    <FlaskConical className="w-4 h-4" /> Scenario Simulation
-                  </h2>
-
-                  <div className="space-y-3 relative z-10">
-                    <label className="text-sm text-slate-400 block">Inject Faculty Absence Event</label>
-                    <select
-                      className="w-full bg-black/40 border border-amber-500/30 text-amber-100 text-sm rounded-xl focus:ring-amber-500 focus:border-amber-500 block p-3 outline-none backdrop-blur-sm transition-all shadow-inner"
-                      value={simulatedLeave || ""}
-                      onChange={(e) => setSimulatedLeave(e.target.value || null)}
-                    >
-                      <option value="" className="bg-slate-900 text-slate-400">Standard Operation (No Leaves)</option>
-                      {faculties.map(f => (
-                        <option key={f.id} value={f.id} className="bg-slate-900 font-medium">Exclude: {f.id}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
               </div>
 
               {/* Results Area (Calendar View) */}
-              <div className="flex-1">
+              <div className="w-full">
                 {error && (
                   <div className="bg-red-500/10 text-red-200 p-6 rounded-2xl border border-red-500/30 shadow-xl shadow-red-500/5 flex items-start gap-4 mb-6">
                     <div className="bg-red-500/20 p-3 rounded-xl border border-red-500/30 mt-1"><ShieldCheck className="w-6 h-6 text-red-400" /></div>
@@ -531,7 +791,7 @@ export default function App() {
                       <strong className="block mb-2 text-amber-500">Constraint Debugger:</strong>
                       <ul className="list-disc pl-5 space-y-1 opacity-80">
                         <li>Are class enrollments exceeding all room capacities?</li>
-                        <li>Did a simulated absence remove a required faculty?</li>
+                        <li>Is a required faculty missing from the roster?</li>
                         <li>Are there enough time slots to satisfy total required credits?</li>
                       </ul>
                     </div>
@@ -545,10 +805,10 @@ export default function App() {
                     <div className="px-6 py-5 border-b border-white/5 flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-transparent to-white/[0.02]">
                       <div className="flex items-center gap-4">
                         <div className="bg-emerald-500/20 p-2.5 rounded-xl border border-emerald-500/30 shadow-lg shadow-emerald-500/10">
-                          <ShieldCheck className="w-6 h-6 text-emerald-400" />
+                          <ShieldCheck className="w-7 h-7 text-emerald-400" />
                         </div>
                         <div>
-                          <h2 className="text-xl font-bold text-white tracking-tight">Optimal Matrix Generated</h2>
+                          <h2 className="text-xl font-bold text-white tracking-tight">Genrated Time-Table</h2>
                           <p className="text-xs text-emerald-400/80 font-mono mt-1 flex items-center gap-1"><Zap className="w-3 h-3" /> Constraint satisfaction verified</p>
                         </div>
                       </div>
@@ -586,102 +846,119 @@ export default function App() {
                           </div>
                         </div>
 
-                        {/* Days Header Row */}
-                        <div style={{ display: 'grid', gridTemplateColumns: '80px repeat(6, 1fr)', gap: '8px' }} className="mb-2">
-                          <div className="text-center font-semibold text-[10px] text-slate-500 uppercase tracking-widest pt-2">Time</div>
-                          {DAYS.map((day, i) => {
-                            const dayColors = ['from-blue-600 to-indigo-700', 'from-purple-600 to-blue-700', 'from-teal-600 to-emerald-700', 'from-orange-500 to-amber-600', 'from-pink-600 to-rose-700', 'from-slate-500 to-slate-600'];
+                        {/* Container for the single Grid table */}
+                        <div style={{ display: 'grid', gridTemplateColumns: '70px repeat(8, minmax(120px, 1fr))', gap: '8px', gridTemplateRows: 'minmax(36px, auto) repeat(6, minmax(110px, 1fr))' }} className="mb-2 pb-4">
+
+                          {/* Corner Cell */}
+                          <div className="flex items-center justify-center font-bold text-[10px] text-slate-500 uppercase tracking-widest bg-white/[0.02] border border-white/5 rounded-xl shadow-inner">
+                            DAY \ TIME
+                          </div>
+
+                          {/* Top Header: Time Slots */}
+                          {TIME_SLOTS.map((time) => {
+                            const isLunch = time === "12:00 - 13:00";
                             return (
-                              <div key={day} className={`bg-gradient-to-br ${dayColors[i]} rounded-xl py-3 px-2 text-center shadow-md`}>
-                                <span className="font-black text-sm text-white tracking-wider">{day}</span>
+                              <div key={time} className={`rounded-xl flex items-center justify-center text-center shadow-md p-2 ${isLunch ? 'bg-yellow-900/40 border border-yellow-500/20' : 'bg-slate-800/80 border border-white/5'}`}>
+                                <span className={`font-black text-[11px] tracking-wider whitespace-nowrap ${isLunch ? 'text-yellow-500' : 'text-slate-300'}`}>{time}</span>
                               </div>
                             );
                           })}
-                        </div>
 
-                        {/* Calendar Body */}
-                        <div className="space-y-2">
-                          {TIME_SLOTS.map(time => {
-                            const isLunch = time === "12:00 - 13:00";
-                            return (
-                              <div key={time} style={{ display: 'grid', gridTemplateColumns: '80px repeat(6, 1fr)', gap: '8px', alignItems: 'stretch' }}>
-                                {/* Time Label */}
-                                <div className="flex items-center justify-center pr-2">
-                                  <span className="text-[10px] font-mono text-slate-500 bg-slate-900 px-2 py-1.5 rounded-lg border border-white/5 whitespace-nowrap">{time.split(' - ')[0]}</span>
-                                </div>
+                          {/* Body Cells */}
+                          {DAYS.flatMap((day, dayIndex) => {
+                            const dayColors = ['from-blue-600 to-indigo-700', 'from-purple-600 to-blue-700', 'from-teal-600 to-emerald-700', 'from-orange-500 to-amber-600', 'from-pink-600 to-rose-700', 'from-slate-500 to-slate-600'];
+                            const rowElements: any[] = [];
 
-                                {isLunch ? (
-                                  <div style={{ gridColumn: 'span 6' }} className="bg-slate-900/60 rounded-xl border border-dashed border-yellow-500/20 flex items-center justify-center py-3">
-                                    <div className="flex items-center gap-2">
-                                      <span className="text-yellow-600/60 text-lg">🍽</span>
-                                      <span className="text-xs font-semibold text-yellow-600/50 uppercase tracking-[0.3em]">Lunch Break</span>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  DAYS.map(day => {
-                                    const entries = calendarGrid[day]?.[time] || [];
-                                    const firstEntry = entries[0];
-                                    const isFiller = firstEntry?.type === 'Filler';
-                                    const isLab = !isFiller && firstEntry?.course_id && courses.find(c => c.id === firstEntry.course_id)?.type === 'Lab';
-
-                                    if (entries.length === 0) {
-                                      return (
-                                        <div key={day} className="min-h-[90px] rounded-xl border border-dashed border-white/5 bg-white/[0.015] flex items-center justify-center">
-                                          <span className="text-slate-700 text-xs">—</span>
-                                        </div>
-                                      );
-                                    }
-
-                                    // Filler slots (Tutorial / Study Hours etc.)
-                                    if (isFiller) {
-                                      return (
-                                        <div key={day} className="min-h-[90px] rounded-xl p-3 flex flex-col items-center justify-center bg-slate-800/30 border border-slate-700/30 border-dashed">
-                                          <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center leading-snug">{firstEntry.course_name}</span>
-                                          <span className="text-[9px] text-slate-600 mt-1">{firstEntry.course_id}</span>
-                                        </div>
-                                      );
-                                    }
-
-                                    return (
-                                      <div key={day} className={`min-h-[90px] rounded-xl p-3 relative overflow-hidden border shadow-lg transition-all hover:scale-[1.02] ${isLab
-                                        ? 'bg-gradient-to-br from-emerald-900/40 to-teal-900/30 border-emerald-500/30 shadow-emerald-900/20'
-                                        : 'bg-gradient-to-br from-indigo-900/40 to-blue-900/30 border-indigo-500/30 shadow-indigo-900/20'
-                                        }`}>
-                                        {/* Inner glow */}
-                                        <div className={`absolute top-0 right-0 w-12 h-12 blur-2xl rounded-full ${isLab ? 'bg-emerald-500/20' : 'bg-indigo-500/20'}`}></div>
-
-                                        {entries.map((entry: any, idx: number) => (
-                                          <div key={idx} className="relative z-10 h-full flex flex-col gap-1.5">
-                                            {/* Course Badge */}
-                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                              <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider border ${isLab ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30' : 'bg-indigo-500/20 text-indigo-300 border-indigo-400/30'}`}>
-                                                {entry.course_id}
-                                              </span>
-                                              {isLab && (
-                                                <span className="text-[9px] font-semibold text-emerald-400/80 bg-emerald-400/10 px-1 py-0.5 rounded border border-emerald-500/20">LAB</span>
-                                              )}
-                                            </div>
-                                            {/* Course Name */}
-                                            <p className="text-xs font-bold text-white leading-tight line-clamp-2">{entry.course_name}</p>
-                                            {/* Faculty & Room */}
-                                            <div className="mt-auto space-y-0.5">
-                                              <p className={`text-[9px] flex items-center gap-1 ${isLab ? 'text-emerald-300/60' : 'text-indigo-300/60'}`}>
-                                                <Users className="w-2.5 h-2.5 shrink-0" />
-                                                <span className="truncate">{entry.faculty_id}</span>
-                                              </p>
-                                              <p className={`text-[9px] flex items-center gap-1 ${isLab ? 'text-emerald-300/60' : 'text-indigo-300/60'}`}>
-                                                <MapPin className="w-2.5 h-2.5 shrink-0" />
-                                                <span className="truncate">{entry.room_id}</span>
-                                              </p>
-                                            </div>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    );
-                                  })
-                                )}
+                            // 1. Day Label
+                            rowElements.push(
+                              <div key={`${day}-label`} className={`flex items-center justify-center rounded-xl bg-gradient-to-br ${dayColors[dayIndex]} shadow-md p-2`}>
+                                <span className="font-black text-sm text-white tracking-wider uppercase">{day}</span>
                               </div>
-                            )
+                            );
+
+                            // 2. Time Slots
+                            TIME_SLOTS.forEach(time => {
+                              const isLunch = time === "12:00 - 13:00";
+
+                              if (isLunch) {
+                                if (dayIndex === 0) {
+                                  rowElements.push(
+                                    <div key={`lunch-${day}`} style={{ gridRow: 'span 6' }} className="bg-slate-900/60 rounded-xl border border-dashed border-yellow-500/20 flex flex-col items-center justify-center p-3 h-full overflow-hidden">
+                                      <span className="text-yellow-600/60 text-3xl mb-4">🍽</span>
+                                      <span className="text-sm font-semibold text-yellow-600/50 uppercase tracking-[0.4em]" style={{ writingMode: 'vertical-rl', transform: 'rotate(180deg)' }}>Lunch Break</span>
+                                    </div>
+                                  );
+                                }
+                                return;
+                              }
+
+                              const entries = calendarGrid[day]?.[time] || [];
+                              const firstEntry = entries[0];
+                              const isFiller = firstEntry?.type === 'Filler';
+                              const isLab = !isFiller && firstEntry?.course_id && courses.find(c => c.id === firstEntry.course_id)?.type === 'Lab';
+
+                              if (entries.length === 0) {
+                                rowElements.push(
+                                  <div key={`${day}-${time}`} className="rounded-xl border border-dashed border-white/5 bg-white/[0.015] flex items-center justify-center">
+                                    <span className="text-slate-700 text-xs">—</span>
+                                  </div>
+                                );
+                                return;
+                              }
+
+                              if (isFiller) {
+                                rowElements.push(
+                                  <div key={`${day}-${time}`} className="rounded-xl p-3 flex flex-col items-center justify-center bg-slate-800/30 border border-slate-700/30 border-dashed">
+                                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider text-center leading-snug">{firstEntry.course_name}</span>
+                                    <span className="text-[9px] text-slate-600 mt-1">{firstEntry.course_id}</span>
+                                  </div>
+                                );
+                                return;
+                              }
+
+                              rowElements.push(
+                                <div key={`${day}-${time}`} className={`rounded-xl p-3 relative overflow-hidden border shadow-lg transition-all hover:scale-[1.02] ${isLab
+                                  ? 'bg-gradient-to-br from-emerald-900/40 to-teal-900/30 border-emerald-500/30 shadow-emerald-900/20'
+                                  : 'bg-gradient-to-br from-indigo-900/40 to-blue-900/30 border-indigo-500/30 shadow-indigo-900/20'
+                                  }`}>
+                                  {/* Inner glow */}
+                                  <div className={`absolute top-0 right-0 w-12 h-12 blur-2xl rounded-full ${isLab ? 'bg-emerald-500/20' : 'bg-indigo-500/20'}`}></div>
+
+                                  {entries.map((entry: any, idx: number) => (
+                                    <div
+                                      key={idx}
+                                      onClick={() => { setEditingEntry(entry); setEditForm({ course_id: entry.course_id, faculty_id: entry.faculty_id, room_id: entry.room_id }); }}
+                                      className="relative z-10 h-full flex flex-col gap-1.5 cursor-pointer hover:bg-white/5 p-1 -m-1 rounded-lg transition-colors"
+                                    >
+                                      {/* Course Badge */}
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-wider border ${isLab ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30' : 'bg-indigo-500/20 text-indigo-300 border-indigo-400/30'}`}>
+                                          {entry.course_id}
+                                        </span>
+                                        {isLab && (
+                                          <span className="text-[9px] font-semibold text-emerald-400/80 bg-emerald-400/10 px-1 py-0.5 rounded border border-emerald-500/20">LAB</span>
+                                        )}
+                                      </div>
+                                      {/* Course Name */}
+                                      <p className="text-sm font-extrabold text-white leading-tight drop-shadow-md line-clamp-3">{entry.course_name}</p>
+                                      {/* Faculty & Room */}
+                                      <div className="mt-auto space-y-0.5">
+                                        <p className={`text-[9px] flex items-center gap-1 ${isLab ? 'text-emerald-300/60' : 'text-indigo-300/60'}`}>
+                                          <Users className="w-2.5 h-2.5 shrink-0" />
+                                          <span className="truncate">{entry.faculty_id}</span>
+                                        </p>
+                                        <p className={`text-[9px] flex items-center gap-1 ${isLab ? 'text-emerald-300/60' : 'text-indigo-300/60'}`}>
+                                          <MapPin className="w-2.5 h-2.5 shrink-0" />
+                                          <span className="truncate">{entry.room_id}</span>
+                                        </p>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              );
+                            });
+
+                            return rowElements;
                           })}
                         </div>
                       </div>
@@ -695,6 +972,66 @@ export default function App() {
 
         </main>
       </div>
+
+      {/* Timetable Edit Modal */}
+      {editingEntry && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="bg-[#111827] border border-white/10 p-6 rounded-2xl w-full max-w-md shadow-2xl animate-in zoom-in-95 duration-200">
+            <h3 className="text-xl font-bold text-white mb-1"><span className="text-indigo-400">Edit Class Override:</span></h3>
+            <p className="text-slate-400 text-sm mb-6 font-mono">{editingEntry.time_slot_id}</p>
+
+            <div className="space-y-4 mb-6">
+              <div>
+                <label className="block text-xs text-slate-500 mb-1 uppercase tracking-wider">Course Module</label>
+                <select
+                  className="w-full bg-black/40 border border-white/10 text-white text-sm rounded-xl p-3 outline-none focus:border-indigo-500"
+                  value={editForm.course_id}
+                  onChange={e => setEditForm({ ...editForm, course_id: e.target.value })}
+                >
+                  {courses.map(c => <option key={c.id} value={c.id}>{c.id} - {c.title}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-500 mb-1 uppercase tracking-wider">Faculty Instructor</label>
+                <select
+                  className="w-full bg-black/40 border border-white/10 text-white text-sm rounded-xl p-3 outline-none focus:border-indigo-500"
+                  value={editForm.faculty_id}
+                  onChange={e => setEditForm({ ...editForm, faculty_id: e.target.value })}
+                >
+                  {faculties.map(f => <option key={f.id} value={f.id}>{f.id}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-500 mb-1 uppercase tracking-wider">Physical Room (Lab/Class)</label>
+                <select
+                  className="w-full bg-black/40 border border-white/10 text-white text-sm rounded-xl p-3 outline-none focus:border-indigo-500"
+                  value={editForm.room_id}
+                  onChange={e => setEditForm({ ...editForm, room_id: e.target.value })}
+                >
+                  {rooms.map(r => <option key={r.id} value={r.id}>{r.id} ({r.type})</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-2 border-t border-white/10">
+              <button
+                onClick={() => setEditingEntry(null)}
+                className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-300 hover:bg-white/5 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveEdit}
+                className="px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-500 text-white hover:bg-indigo-600 transition-all shadow-lg shadow-indigo-500/20"
+              >
+                Enforce Change
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

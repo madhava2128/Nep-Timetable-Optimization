@@ -8,12 +8,13 @@ An advanced constraint-satisfaction based timetable generation system built in a
 
 ## 🚀 Features
 
+- **Role-Based Access System:** Admin dashboard for complete generation/management, and personalized Faculty dashboards for viewing assigned schedules.
+- **Dynamic Program & Branch Selection:** Scoped database entities supporting specific programs (B.Tech, M.Tech, MBA) and their respective sub-branches.
 - **Automated Matrix Generation:** Uses Google OR-Tools (Constraint Programming) to solve complex scheduling conflicts instantly.
 - **NEP 2020 Compliance:** Handles distinct requirements for Theory vs. Practical Lab hours, multi-disciplinary course structures, and credit allocations.
-- **Dynamic Entity Management:** Add, edit, and remove curriculum courses, faculty rosters, and physical rooms/labs through an intuitive UI.
 - **Interactive Calendar View:** Visualizes the generated matrix day-by-day (Mon-Sat) with clear color-coded indicators for Labs, Theory, and Lunch breaks.
+- **State Persistence:** Generated timetables are stored in `localStorage`, maintaining continuity for faculty logins.
 - **PDF Export:** Downloads the generated optimized timetable matrix as a professionally formatted PDF document.
-- **Advanced Scenario Simulation:** Test "What-If" constraints, such as simulating specific faculty leaves of absence or capacity limits.
 - **Smart Edge-Case Handling:** Gracefully handles over-enrollment and missing faculty data without crashing.
 
 ---
@@ -87,6 +88,22 @@ The mathematical solver currently enforces:
 4. Lab Practicals are strictly mapped to designated "LabRooms" and scheduled consecutively.
 5. Theory classes cannot exceed the maximum seating capacity of the assigned room.
 6. Lunch break (12:00 - 13:00) is universally respected and avoided by the solver.
+
+---
+
+## 🔐 Default Credentials
+
+The system operates with a frontend simulated authentication layer.
+
+**Administrator Access:**
+- Username: `admin`
+- Password: `admin@123`
+*(Full access to Generate Timetables, override cells, and manage structural Data Entities.)*
+
+**Faculty Access:**
+- Username: `<Exact Faculty Name>` (e.g., `Dr. Raju`)
+- Password: `faculty@123`
+*(Read-only access to their personal generated timetable for the active program/branch. Valid usernames are dynamically mapped to any faculty member present in the Data Management tab).*
 
 ---
 
